@@ -46,11 +46,28 @@ def _combined_schema(schemas):
 
 
 def get_controlpanel_schema():
-    """Compose the core and package schemas without changing registry keys."""
-    sections = sorted(getUtilitiesFor(IGenAISettingsSection))
-    return _combined_schema(
-        (IGenAISettings,) + tuple(section.schema for _, section in sections)
-    )
+    """Compose the core and installed package schemas without changing registry keys.
+
+    A package can be imported while its ``default`` profile was never applied;
+    composing such a section makes ``registry.forInterface`` fail on the
+    missing record, so it is skipped until the profile is installed.
+    """
+    registry = queryUtility(IRegistry)
+    schemas = [IGenAISettings]
+    for name, section in sorted(getUtilitiesFor(IGenAISettingsSection)):
+        fields = getFieldNames(section.schema)
+        if registry is None or all(
+            f"{GENAI_SETTINGS_PREFIX}.{field}" in registry.records
+            for field in fields
+        ):
+            schemas.append(section.schema)
+        else:
+            logger.warning(
+                "Skipping GenAI settings section %r: its registry records are "
+                "not installed (install the package profile first)",
+                name,
+            )
+    return _combined_schema(tuple(schemas))
 
 
 def get_public_settings():

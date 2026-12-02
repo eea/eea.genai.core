@@ -1,6 +1,9 @@
 Changelog
 =========
 
+1.4-dev0 - (unreleased)
+---------------------------
+
 1.3 - (2026-10-29)
 ---------------------------
 * Change: Multimodal enrichers, extensible settings sections, and SSR feature flags
@@ -8,6 +11,13 @@ Changelog
 * Feature: packages can contribute settings sections to both GenAI
   controlpanels through named ``IGenAISettingsSection`` utilities, without
   introducing package-specific dependencies into core.
+* Fix: skip a contributed settings section while its registry records are
+  not installed. Composing it made ``registry.forInterface`` raise
+  ``KeyError: ... defines a field ..., for which there is no record``,
+  which broke ``GET @controlpanels/genai`` for packages whose code is
+  loaded but whose profile was never applied. The section is logged and
+  left out of the controlpanel until the profile is installed; public
+  ``@genai-settings`` keeps reporting it with its schema defaults.
 * Feature: expose explicitly allowlisted feature flags through public
   ``GET @genai-settings`` for frontend SSR. Administrative configuration is
   not included in this response.
