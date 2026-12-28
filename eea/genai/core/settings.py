@@ -57,8 +57,7 @@ def get_controlpanel_schema():
     for name, section in sorted(getUtilitiesFor(IGenAISettingsSection)):
         fields = getFieldNames(section.schema)
         if registry is None or all(
-            f"{GENAI_SETTINGS_PREFIX}.{field}" in registry.records
-            for field in fields
+            f"{GENAI_SETTINGS_PREFIX}.{field}" in registry.records for field in fields
         ):
             schemas.append(section.schema)
         else:
