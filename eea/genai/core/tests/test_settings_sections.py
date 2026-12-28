@@ -17,6 +17,7 @@ from zope.interface import Interface, implementer
 from eea.genai.core.interfaces import IGenAISettings, IGenAISettingsSection
 from eea.genai.core.settings import (
     GENAI_SETTINGS_PREFIX,
+    _combined_schema,
     get_controlpanel_schema,
     get_public_settings,
     get_settings_value,
@@ -44,6 +45,8 @@ class TestSettingsSections(unittest.TestCase):
         self.sm = getGlobalSiteManager()
         self.registry = Registry()
         self.registry.registerInterface(IGenAISettings)
+        # Sections only reach the controlpanel once their records exist.
+        self.registry.registerInterface(IExampleSettings, prefix=GENAI_SETTINGS_PREFIX)
         self.sm.registerUtility(self.registry, IRegistry)
         self.section = ExampleSection()
         self.sm.registerUtility(self.section, IGenAISettingsSection, "example")
@@ -67,7 +70,6 @@ class TestSettingsSections(unittest.TestCase):
         self.assertEqual(panel.schema_prefix, GENAI_SETTINGS_PREFIX)
 
     def test_combined_settings_save_without_changing_existing_record_names(self):
-        self.registry.registerInterface(IExampleSettings, prefix=GENAI_SETTINGS_PREFIX)
         proxy = self.registry.forInterface(
             get_controlpanel_schema(), prefix=GENAI_SETTINGS_PREFIX
         )
@@ -97,18 +99,35 @@ class TestSettingsSections(unittest.TestCase):
             },
         )
 
+    def test_sections_without_records_are_skipped_by_the_controlpanel(self):
+        """Code loaded without its profile must not break the controlpanel."""
+
+        class IPendingSettings(Interface):
+            pending_enabled = schema.Bool(title="Pending", default=False)
+
+        @implementer(IGenAISettingsSection)
+        class PendingSection:
+            schema = IPendingSettings
+
+            def get_public_settings(self):
+                return {"enabled": False}
+
+        pending = PendingSection()
+        self.sm.registerUtility(pending, IGenAISettingsSection, "pending")
+        self.addCleanup(
+            self.sm.unregisterUtility, pending, IGenAISettingsSection, "pending"
+        )
+
+        combined = get_controlpanel_schema()
+        self.assertNotIn("pending_enabled", combined)
+        self.assertIn("example_enabled", combined)
+        proxy = self.registry.forInterface(combined, prefix=GENAI_SETTINGS_PREFIX)
+        self.assertIs(proxy.example_enabled, False)
+        self.assertIn("pending", get_public_settings()["features"])
+
     def test_duplicate_field_names_are_rejected(self):
         class IConflictingSettings(Interface):
             enabled = schema.Bool(default=False)
 
-        conflicting = ExampleSection()
-        conflicting.schema = IConflictingSettings
-        self.sm.registerUtility(conflicting, IGenAISettingsSection, "conflicting")
-        self.addCleanup(
-            self.sm.unregisterUtility,
-            conflicting,
-            IGenAISettingsSection,
-            "conflicting",
-        )
         with self.assertRaises(ValueError):
-            get_controlpanel_schema()
+            _combined_schema((IGenAISettings, IConflictingSettings))
